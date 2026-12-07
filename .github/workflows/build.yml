@@ -1,55 +1,138 @@
-name: Build app
+name: Android
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
+    name: Test and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-
+          java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Check the plan's rules
-        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
-
-      - name: Build the app
-        env:
-          VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
-
-      - name: Name the file
-        run: cp app/build/outputs/apk/debug/app-debug.apk "HomeGym-${{ github.run_number }}.apk"
-
-      # A week's copy on the build page; the release below is the download to keep.
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
+      - name: Unit tests and a test build
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          name: HomeGym-${{ github.run_number }}
-          path: HomeGym-${{ github.run_number }}.apk
-          retention-days: 7
+          name: test-reports
+          path: app/build/reports/tests
 
-      - name: Publish as a release (download this on your phone)
+  release:
+    name: Signed release
+    # On main when version.txt holds a version with no release yet.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide the version
+        id: ver
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "build-${{ github.run_number }}" \
-            "HomeGym-${{ github.run_number }}.apk" \
-            --title "Home Gym, build ${{ github.run_number }}" \
-            --notes "Tap HomeGym-${{ github.run_number }}.apk below on your phone to install or update. Commit: ${{ github.sha }}" \
+          v="$(tr -d '[:space:]' < version.txt)"
+          if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$'; then
+            echo "::error::version.txt says '$v'. It must look like 1.2.3 (middle and last parts 0-99)."; exit 1
+          fi
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "Release v$v already exists; nothing to do. Raise version.txt to release a new version."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code() { echo "$1" | awk -F. '{print $1*10000 + $2*100 + $3}'; }
+          last="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if echo "$last" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            if [ "$(code "$v")" -le "$(code "${last#v}")" ]; then
+              echo "::error::version.txt ($v) must be higher than the last release ($last), or phones won't take it as an update."; exit 1
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+      - name: Require the signing secret
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::The SIGNING_PASSWORD secret is not set. Add it under Settings > Secrets and variables > Actions, then re-run this workflow."
+            exit 1
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Get or create the signing key
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          git fetch origin main
+          if git cat-file -e origin/main:signing/release.jks.enc 2>/dev/null; then
+            echo "Using the signing key stored on main."
+            mkdir -p signing
+            git show origin/main:signing/release.jks.enc > signing/release.jks.enc
+          else
+            echo "No signing key yet: creating one and saving it (encrypted) to main."
+            keytool -genkeypair -noprompt -keystore new.jks -storetype PKCS12 -alias homegym \
+              -keyalg RSA -keysize 4096 -validity 36500 \
+              -storepass "$SIGNING_PASSWORD" -keypass "$SIGNING_PASSWORD" \
+              -dname "CN=Home Gym, O=Netgician, L=Harnett County, ST=NC, C=US"
+            mkdir -p signing
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in new.jks -out signing/release.jks.enc -pass env:SIGNING_PASSWORD
+            rm new.jks
+            git worktree add /tmp/main origin/main
+            mkdir -p /tmp/main/signing
+            cp signing/release.jks.enc /tmp/main/signing/release.jks.enc
+            cd /tmp/main
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add signing/release.jks.enc
+            git commit -q -m "Add encrypted signing key [skip ci]"
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          fi
+          if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$GITHUB_WORKSPACE/signing/release.jks.enc" -out "$GITHUB_WORKSPACE/release.jks" -pass env:SIGNING_PASSWORD; then
+            echo "::error::SIGNING_PASSWORD doesn't open signing/release.jks.enc. Set the secret back to the password you saved."
+            exit 1
+          fi
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.ver.outputs.skip != 'true'
+      - name: Build the signed APK
+        if: steps.ver.outputs.skip != 'true'
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleRelease
+      - name: Check the signature
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          set -e
+          apk=app/build/outputs/apk/release/app-release.apk
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$apk" | head -5
+          cp "$apk" home-gym.apk
+      - name: Publish the GitHub release
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v$APP_VERSION" home-gym.apk \
+            --target "$GITHUB_SHA" \
+            --title "Home Gym $APP_VERSION" \
+            --notes "Tap home-gym.apk below to install. Once it's on your phone, updates install from inside the app: Guide tab > App updates." \
             --latest
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -f release.jks

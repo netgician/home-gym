@@ -134,6 +134,14 @@ data class GymState(
     val drafts: Map<Int, Map<String, Entry>> = emptyMap(),
     /** Ticked muscle-up milestones, by index. */
     val milestones: Set<Int> = emptySet(),
+    /**
+     * The newest release GitHub showed at the last check. This is NOT "an update is
+     * available": that is always worked out against the installed version
+     * (see [UpdateRules.newer]), so it can't stay on screen after updating.
+     */
+    val latestRelease: UpdateInfo? = null,
+    /** When the app last asked GitHub, in milliseconds since 1970. */
+    val lastUpdateCheck: Long = 0,
 ) {
     fun lift(l: Lift): LiftState = lifts[l] ?: Engine.startState(l)
 

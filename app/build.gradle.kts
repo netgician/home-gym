@@ -6,8 +6,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// GitHub Actions passes the run number so every build installs as an update.
-val buildNumber = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+// The release job sets APP_VERSION from version.txt (1.2.3 -> version code 10203).
+// Every other build is "dev". The app compares version codes to spot updates.
+val appVersionName: String = System.getenv("APP_VERSION")?.takeIf { it.isNotBlank() } ?: "dev"
+val appVersionCode: Int = appVersionName.split(".").mapNotNull { it.toIntOrNull() }
+    .let { if (it.size == 3) it[0] * 10000 + it[1] * 100 + it[2] else 1 }
+
+// The release key lives encrypted in signing/release.jks.enc; the release job decrypts it
+// with the SIGNING_PASSWORD secret. Same key every time, so updates install over the old app.
+val signingPassword: String? = System.getenv("SIGNING_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeystore = rootProject.file("release.jks")
 
 android {
     namespace = "com.netgician.homegym"
@@ -17,24 +25,26 @@ android {
         applicationId = "com.netgician.homegym"
         minSdk = 26
         targetSdk = 35
-        versionCode = buildNumber
-        versionName = "1.0.$buildNumber"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     signingConfigs {
-        // A fixed key checked into this private repo, so each new build
-        // installs over the last one and keeps your logged workouts.
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (signingPassword != null && releaseKeystore.exists()) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = signingPassword
+                keyAlias = "homegym"
+                keyPassword = signingPassword
+                storeType = "PKCS12"
+            }
         }
     }
 
     buildTypes {
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("debug")
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -45,6 +55,12 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    lint {
+        // Lint runs on its own; it shouldn't block a release.
+        checkReleaseBuilds = false
     }
 }
 

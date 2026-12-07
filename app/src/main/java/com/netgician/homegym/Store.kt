@@ -44,11 +44,17 @@ object Store {
 
     private fun file(): File = File(requireNotNull(appContext).filesDir, FILE_NAME)
 
-    private fun load(): GymState? = try {
+    private fun load(): GymState? {
         val f = file()
-        if (f.exists()) readState(JSONObject(f.readText())) else null
-    } catch (e: Exception) {
-        null
+        if (!f.exists()) return null
+        return try {
+            readState(JSONObject(f.readText()))
+        } catch (e: Exception) {
+            // Never throw workouts away: if an update can't read the file,
+            // keep a copy of it before starting fresh so it can be recovered.
+            runCatching { f.copyTo(File(f.parentFile, "gym-unreadable-${System.currentTimeMillis()}.json")) }
+            null
+        }
     }
 
     private fun save(s: GymState) {
@@ -90,6 +96,10 @@ object Store {
             }
         })
         put("milestones", JSONArray().apply { s.milestones.forEach { put(it) } })
+        s.latestRelease?.let { u ->
+            put("latestRelease", JSONObject().put("tag", u.tag).put("versionCode", u.versionCode).put("url", u.url))
+        }
+        put("lastUpdateCheck", s.lastUpdateCheck)
     }
 
     private fun readState(o: JSONObject): GymState {
@@ -136,6 +146,10 @@ object Store {
             sessions = sessions,
             drafts = drafts,
             milestones = milestones,
+            latestRelease = o.optJSONObject("latestRelease")?.let { u ->
+                runCatching { UpdateInfo(u.getString("tag"), u.getInt("versionCode"), u.getString("url")) }.getOrNull()
+            },
+            lastUpdateCheck = o.optLong("lastUpdateCheck", 0L),
         )
     }
 

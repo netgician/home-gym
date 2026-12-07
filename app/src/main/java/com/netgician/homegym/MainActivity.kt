@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,8 @@ private fun AppRoot() {
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     val state by Store.state.collectAsState()
     val rest = rememberRestRemaining()
+    // Clears a notice for an update that's already installed, then checks GitHub once a day.
+    LaunchedEffect(Unit) { Updates.onLaunch() }
 
     Scaffold(
         bottomBar = {

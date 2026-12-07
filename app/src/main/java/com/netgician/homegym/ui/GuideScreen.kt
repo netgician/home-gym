@@ -98,10 +98,7 @@ fun GuideScreen(state: GymState) {
             }
         }
         item {
-            Column(
-                modifier = Modifier.padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionHeader("Working toward muscle-ups")
                 Text(
                     "Test these once a month, right after the warm-up on Day 2.",
@@ -126,6 +123,11 @@ fun GuideScreen(state: GymState) {
                     "• All three ticked: practice muscle-ups right after the warm-up on Days 2 and 5, 5 sets of 1–3. Until the first one comes, jump to the top and take 3–5 seconds to lower through the transition.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+        }
+        item {
+            Column(modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)) {
+                UpdateSection(state)
             }
         }
     }

@@ -77,6 +77,7 @@ fun TodayScreen(state: GymState) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { UpdateBanner(state) }
         item { DayPicker(selected = selected, next = next, onPick = { selected = it }) }
         item { DayHeader(day = day, next = next, today = today) }
         item { PhaseBanner(state = state, today = today) }
