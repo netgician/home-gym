@@ -40,7 +40,9 @@ private val sections = listOf(
         "Using the app",
         listOf(
             "Tap a set circle when you finish the set: it fills in the target reps. Tap again to take a rep off. Press and hold to type the reps.",
-            "Logging a set starts the rest timer, and the phone buzzes when it's up. Tap Rest on any card to start it yourself.",
+            "Logging a set starts the rest timer. Tap Rest on any card to start it yourself, +30 s to add time, or Skip.",
+            "Timed exercises have their own timers: Start on the side plank times both sides, ticks off the set and starts your rest; Day 3's intervals buzz at every switch and tick off each round; warm-ups and cool-downs count down; and the circuit has a stopwatch for your total time.",
+            "Timers keep going with the phone locked: they buzz when it's time, and the time left shows on the lock screen. That needs notifications turned on for Home Gym.",
             "Cards show what to load. Use − and + if you load something else; the app goes by what you log.",
             "Tap Finish workout when you're done. The app works out next time's weights and shows them.",
             "Weights are in pounds on a 45 lb bar. The screen stays on while the Today tab is open.",

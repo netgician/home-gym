@@ -4,6 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,14 +71,25 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 private fun AppRoot() {
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     val state by Store.state.collectAsState()
-    val rest = rememberRestRemaining()
+    val running by Timers.running.collectAsState()
+    val context = LocalContext.current
+    var now by remember { mutableLongStateOf(Timers.now()) }
+    // While a timer runs and the app is open, move it along here too (the alarm does it
+    // when the phone is locked). catchUp only acts on phases that are over.
+    LaunchedEffect(running != null) {
+        while (Timers.running.value != null) {
+            now = Timers.now()
+            Timers.catchUp(context, now)
+            delay(200)
+        }
+    }
     // Clears a notice for an update that's already installed, then checks GitHub once a day.
     LaunchedEffect(Unit) { Updates.onLaunch() }
 
     Scaffold(
         bottomBar = {
             Column {
-                if (rest != null) RestBar(rest)
+                running?.let { TimerBar(it, now) }
                 NavigationBar {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
@@ -102,23 +119,46 @@ private fun AppRoot() {
 }
 
 @Composable
-private fun RestBar(seconds: Int) {
-    Surface(color = MaterialTheme.colorScheme.primaryContainer) {
-        Row(
+private fun TimerBar(rt: RunningTimer, now: Long) {
+    val context = LocalContext.current
+    val left = rt.remainingMs(now)
+    val total = rt.phase.seconds * 1000L
+    val rest = rt.spec.kind == TimerKind.REST
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
         ) {
-            Text(
-                text = "Rest ${Engine.mmss(seconds)}",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (!rest) {
+                        Text(rt.spec.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
+                    Text(rt.phase.label, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                }
+                Text(
+                    text = Engine.mmss(((left + 999) / 1000).toInt()),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
+            LinearProgressIndicator(
+                progress = { if (total > 0) 1f - left.toFloat() / total else 1f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, end = 8.dp),
             )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { RestTimer.add(30) }) { Text("+30 s") }
-            TextButton(onClick = { RestTimer.stop() }) { Text("Skip") }
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                if (rest) {
+                    TextButton(onClick = { Timers.addTime(context, 30) }) { Text("+30 s") }
+                    TextButton(onClick = { Timers.stop(context) }) { Text("Skip") }
+                } else {
+                    TextButton(onClick = { Timers.skip(context) }) { Text("Next") }
+                    TextButton(onClick = { Timers.stop(context) }) { Text("Stop") }
+                }
+            }
         }
     }
 }

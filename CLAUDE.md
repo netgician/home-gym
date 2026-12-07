@@ -16,6 +16,11 @@ Native Android app (Kotlin, Compose) for Adrian's 6-day home gym plan. He instal
 
 - Everything is in `gym.json` (`Store.kt`). An update must still read files written by older versions: add new fields with defaults, never rename or remove keys, never change what an existing key means. If a file can't be read, `Store` keeps a copy (`gym-unreadable-*.json`) before starting fresh.
 
+## Timers
+
+- `TimerPlans.kt` (plain Kotlin, tested) says what each timer does: rest, holds per side, intervals, warm-up countdowns. `Timers.kt` runs one countdown at a time plus the circuit stopwatch.
+- An exact alarm (`TimerReceiver`) wakes the app at the end of every phase so timers buzz with the phone locked; the open screen also calls `Timers.catchUp`. `catchUp` only acts on phases that are over, so the two never double up. Keep all phase changes going through it.
+
 ## Rules and tests
 
 - The plan is in `Program.kt`; its rules in `Engine.kt`. Both are plain Kotlin with tests in `app/src/test`. Add or update a test with every rule change; CI runs them before building, and a failing test stops the release.

@@ -98,7 +98,8 @@ object Engine {
                 var sets = e.sets
                 if (early) sets = minOf(sets, 2)
                 if (deload) sets = half(sets)
-                Prescription(e, sets, e.repLo, e.repHi, null, null, deload, swapped, easy)
+                val hold = if (e.kind == Kind.TIMED) holdFor(e, s) else null
+                Prescription(e, sets, e.repLo, e.repHi, null, null, deload, swapped, easy, hold)
             }
             Kind.ROUNDS, Kind.CHECK -> Prescription(e, e.sets, 0, 0, null, null, deload, swapped, easy)
         }
@@ -138,6 +139,7 @@ object Engine {
         val deload = isDeload(s, today)
         val lifts = s.lifts.toMutableMap()
         val weights = s.weights.toMutableMap()
+        val holds = s.holds.toMutableMap()
         val notes = mutableListOf<String>()
         val logged = mutableListOf<LoggedEntry>()
 
@@ -149,10 +151,11 @@ object Engine {
             val reps = padded(entry.reps, p.sets)
             val used = entry.weight ?: p.weight
             logged += LoggedEntry(e.id, e.name, e.kind, used, reps, entry.timeSec)
-            if (deload || used == null) continue
+            if (deload) continue
 
             when (e.kind) {
                 Kind.MAIN -> {
+                    if (used == null) continue
                     val lift = requireNotNull(e.lift)
                     val current = lifts[lift] ?: startState(lift)
                     val (next, note) = progressLift(current, lift, used, reps, p.repHi, entry.feel ?: Feel.SOLID)
@@ -160,9 +163,18 @@ object Engine {
                     notes += note
                 }
                 Kind.WEIGHTED -> {
+                    if (used == null) continue
                     val (next, note) = progressWeighted(e, used, reps, p.repHi)
                     weights[e.id] = next
                     if (note != null) notes += note
+                }
+                Kind.TIMED -> {
+                    val hold = p.holdSec ?: e.repLo
+                    val next = progressHold(e, hold, reps)
+                    if (next != hold) {
+                        holds[e.id] = next
+                        notes += "${e.name}: ${next} s holds next time."
+                    }
                 }
                 else -> Unit
             }
@@ -180,6 +192,7 @@ object Engine {
         val next = s.copy(
             lifts = lifts,
             weights = weights,
+            holds = holds,
             regularSince = regularSince,
             lastDay = dayNumber,
             sessions = listOf(session) + s.sessions,
@@ -241,6 +254,28 @@ object Engine {
         if (next == used) return used to null
         return next to "${e.name}: ${fmt(next)} lb next time."
     }
+
+    /** Every set held for the full time: 5 s longer next time, up to the top of the range. */
+    fun progressHold(e: Exercise, hold: Int, reps: List<Int?>): Int {
+        val made = reps.isNotEmpty() && reps.all { it != null }
+        return if (made && hold < e.repHi) minOf(e.repHi, hold + 5) else hold
+    }
+
+    fun holdFor(e: Exercise, s: GymState): Int = s.holds[e.id] ?: e.repLo
+
+    fun setHold(s: GymState, e: Exercise, seconds: Int): GymState =
+        s.copy(holds = s.holds + (e.id to seconds.coerceIn(10, 120)))
+
+    /** Ticks off one set or round, the way a finished timer does. */
+    fun markDone(s: GymState, day: Int, id: String, index: Int): GymState {
+        val entry = s.drafts[day]?.get(id) ?: Entry()
+        val reps = padded(entry.reps, maxOf(entry.reps.size, index + 1)).toMutableList()
+        if (reps[index] == null) reps[index] = 1
+        return withEntry(s, day, id, entry.copy(reps = reps))
+    }
+
+    /** The first set or round not done yet, or null when they all are. */
+    fun firstOpen(reps: List<Int?>, size: Int): Int? = padded(reps, size).indexOfFirst { it == null }.takeIf { it >= 0 }
 
     // ---- Manual changes -------------------------------------------------------------------------
 
@@ -324,7 +359,12 @@ object Engine {
                 else -> "${p.sets} × $reps$unit at ${fmt(w ?: BAR)} lb"
             }
             Kind.BODYWEIGHT -> if (e.openEnded) "${p.sets} sets, 2 reps short of failure" else "${p.sets} × $reps$unit"
-            Kind.TIMED -> "${p.sets} × $reps$unit"
+            Kind.TIMED -> {
+                val hold = p.holdSec ?: p.repLo
+                val side = if (e.perSide) " per side" else ""
+                val build = if (hold < e.repHi) ", building to ${e.repHi} s" else ""
+                "${p.sets} × $hold s$side$build"
+            }
             Kind.ROUNDS -> "${p.sets} rounds"
             Kind.CHECK -> ""
         }

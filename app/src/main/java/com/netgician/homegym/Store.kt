@@ -100,6 +100,8 @@ object Store {
             put("latestRelease", JSONObject().put("tag", u.tag).put("versionCode", u.versionCode).put("url", u.url))
         }
         put("lastUpdateCheck", s.lastUpdateCheck)
+        put("holds", JSONObject().apply { s.holds.forEach { (id, sec) -> put(id, sec) } })
+        put("timerPromptDismissed", s.timerPromptDismissed)
     }
 
     private fun readState(o: JSONObject): GymState {
@@ -134,6 +136,8 @@ object Store {
                 day.toIntOrNull()?.let { drafts[it] = entries }
             }
         }
+        val holds = mutableMapOf<String, Int>()
+        o.optJSONObject("holds")?.let { h -> h.keys().forEach { k -> holds[k] = h.getInt(k) } }
         val milestones = mutableSetOf<Int>()
         o.optJSONArray("milestones")?.let { arr -> for (i in 0 until arr.length()) milestones += arr.getInt(i) }
         return GymState(
@@ -150,6 +154,8 @@ object Store {
                 runCatching { UpdateInfo(u.getString("tag"), u.getInt("versionCode"), u.getString("url")) }.getOrNull()
             },
             lastUpdateCheck = o.optLong("lastUpdateCheck", 0L),
+            holds = holds,
+            timerPromptDismissed = o.optBoolean("timerPromptDismissed", false),
         )
     }
 

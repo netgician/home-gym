@@ -7,6 +7,10 @@
          Workouts never leave the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Timers: wake the app at the end of each rest or hold, and alert on the lock screen. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <application
         android:name=".HomeGymApp"
@@ -29,5 +33,6 @@
         </activity>
 
         <receiver android:name=".InstallReceiver" android:exported="false" />
+        <receiver android:name=".TimerReceiver" android:exported="false" />
     </application>
 </manifest>

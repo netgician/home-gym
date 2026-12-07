@@ -30,6 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +56,8 @@ import com.netgician.homegym.Kind
 import com.netgician.homegym.Phase
 import com.netgician.homegym.Prescription
 import com.netgician.homegym.Program
-import com.netgician.homegym.RestTimer
+import com.netgician.homegym.TimerPlans
+import com.netgician.homegym.Timers
 import com.netgician.homegym.Store
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -71,6 +77,7 @@ fun TodayScreen(state: GymState) {
     val draft = state.drafts[selected] ?: emptyMap()
     var summary by remember { mutableStateOf<List<String>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -78,6 +85,7 @@ fun TodayScreen(state: GymState) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { UpdateBanner(state) }
+        item { TimerAlertsCard(state) }
         item { DayPicker(selected = selected, next = next, onPick = { selected = it }) }
         item { DayHeader(day = day, next = next, today = today) }
         item { PhaseBanner(state = state, today = today) }
@@ -87,6 +95,7 @@ fun TodayScreen(state: GymState) {
             ExerciseCard(
                 p = p,
                 state = state,
+                day = dayNumber,
                 entry = draft[p.exercise.id] ?: Entry(),
                 onChange = { e -> Store.update { Engine.withEntry(it, dayNumber, p.exercise.id, e) } },
             )
@@ -108,7 +117,7 @@ fun TodayScreen(state: GymState) {
                             notes = done.notes
                             done.state
                         }
-                        RestTimer.stop()
+                        Timers.stop(context)
                         summary = notes
                     },
                     enabled = hasLog,
@@ -226,18 +235,19 @@ private fun PhaseBanner(state: GymState, today: LocalDate) {
 }
 
 @Composable
-private fun ExerciseCard(p: Prescription, state: GymState, entry: Entry, onChange: (Entry) -> Unit) {
+private fun ExerciseCard(p: Prescription, state: GymState, day: Int, entry: Entry, onChange: (Entry) -> Unit) {
     when (p.exercise.kind) {
         Kind.MAIN, Kind.WEIGHTED -> StrengthCard(p, state, entry, onChange)
-        Kind.BODYWEIGHT, Kind.TIMED -> RepsCard(p, state, entry, onChange)
-        Kind.ROUNDS -> RoundsCard(p, state, entry, onChange)
-        Kind.CHECK -> CheckCard(p, entry, onChange)
+        Kind.BODYWEIGHT, Kind.TIMED -> RepsCard(p, state, day, entry, onChange)
+        Kind.ROUNDS -> RoundsCard(p, state, day, entry, onChange)
+        Kind.CHECK -> CheckCard(p, day, entry, onChange)
     }
 }
 
 @Composable
 private fun ExerciseFrame(p: Prescription, content: @Composable ColumnScope.() -> Unit) {
     val e = p.exercise
+    val context = LocalContext.current
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -253,7 +263,7 @@ private fun ExerciseFrame(p: Prescription, content: @Composable ColumnScope.() -
                 )
                 if (e.restSec > 0) {
                     AssistChip(
-                        onClick = { RestTimer.start(e.restSec) },
+                        onClick = { Timers.startRest(context, e.restSec) },
                         label = { Text("Rest ${Engine.mmss(e.restSec)}") },
                     )
                 }
@@ -327,6 +337,7 @@ private fun StrengthCard(p: Prescription, state: GymState, entry: Entry, onChang
     val weight = entry.weight ?: p.weight ?: Engine.BAR
     val reps = Engine.padded(entry.reps, p.sets)
     var editing by remember { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
 
     ExerciseFrame(p) {
         Target(Engine.targetText(p.copy(weight = weight)))
@@ -355,7 +366,7 @@ private fun StrengthCard(p: Prescription, state: GymState, entry: Entry, onChang
             labels = reps.map { it?.toString() ?: "" },
             onTap = { i ->
                 val v = Engine.cycle(reps[i], p.repHi)
-                if (reps[i] == null && v != null) RestTimer.start(e.restSec)
+                if (reps[i] == null && v != null) Timers.startRestIfIdle(context, e.restSec)
                 onChange(entry.copy(weight = weight, reps = reps.with(i, v)))
             },
             onLong = { i -> editing = i },
@@ -403,20 +414,41 @@ private fun FeelPicker(current: Feel, onPick: (Feel) -> Unit) {
 }
 
 @Composable
-private fun RepsCard(p: Prescription, state: GymState, entry: Entry, onChange: (Entry) -> Unit) {
+private fun RepsCard(p: Prescription, state: GymState, day: Int, entry: Entry, onChange: (Entry) -> Unit) {
     val e = p.exercise
     val timed = e.kind == Kind.TIMED
     val reps = Engine.padded(entry.reps, p.sets)
     var editing by remember { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
+    val running by Timers.running.collectAsState()
 
     ExerciseFrame(p) {
         Target(Engine.targetText(p))
+        if (timed) {
+            val hold = p.holdSec ?: e.repLo
+            val mine = running?.spec?.exerciseId == e.id
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stepper(
+                    text = "$hold s",
+                    onMinus = { Store.update { Engine.setHold(it, e, hold - 5) } },
+                    onPlus = { Store.update { Engine.setHold(it, e, hold + 5) } },
+                )
+                val open = Engine.firstOpen(entry.reps, p.sets)
+                if (mine) {
+                    OutlinedButton(onClick = { Timers.stop(context) }) { Text("Stop") }
+                } else if (open != null) {
+                    Button(onClick = { Timers.start(context, TimerPlans.hold(e, day, open, hold)) }) {
+                        Text("Start set ${open + 1}")
+                    }
+                }
+            }
+        }
         SetRow(
             values = reps,
             labels = reps.map { if (it == null) "" else if (timed) "✓" else it.toString() },
             onTap = { i ->
                 val v = if (timed) Engine.toggle(reps[i]) else Engine.cycle(reps[i], Engine.tapTarget(p, state, i))
-                if (reps[i] == null && v != null) RestTimer.start(e.restSec)
+                if (reps[i] == null && v != null) Timers.startRestIfIdle(context, e.restSec)
                 onChange(entry.copy(reps = reps.with(i, v)))
             },
             onLong = { i: Int -> editing = i }.takeUnless { timed },
@@ -440,34 +472,81 @@ private fun RepsCard(p: Prescription, state: GymState, entry: Entry, onChange: (
 }
 
 @Composable
-private fun RoundsCard(p: Prescription, state: GymState, entry: Entry, onChange: (Entry) -> Unit) {
+private fun RoundsCard(p: Prescription, state: GymState, day: Int, entry: Entry, onChange: (Entry) -> Unit) {
     val e = p.exercise
     val rounds = Engine.padded(entry.reps, p.sets)
+    val context = LocalContext.current
+    val running by Timers.running.collectAsState()
 
     ExerciseFrame(p) {
         Target(Engine.targetText(p))
         e.items.forEach { line ->
             Text(text = "• $line", style = MaterialTheme.typography.bodyMedium)
         }
+        if (e.workSec > 0) {
+            val open = Engine.firstOpen(entry.reps, p.sets)
+            if (running?.spec?.exerciseId == e.id) {
+                OutlinedButton(onClick = { Timers.stop(context) }) { Text("Stop intervals") }
+            } else if (open != null) {
+                Button(onClick = {
+                    Timers.start(context, TimerPlans.intervals(e, day, p.sets, open, easyWeek = p.easyNote != null))
+                }) {
+                    Text(if (open == 0) "Start intervals" else "Start from round ${open + 1}")
+                }
+            }
+        }
         SetRow(
             values = rounds,
             labels = rounds.mapIndexed { i, v -> if (v != null) "✓" else "${i + 1}" },
             onTap = { i ->
                 val v = Engine.toggle(rounds[i])
-                if (rounds[i] == null && v != null && i < p.sets - 1) RestTimer.start(e.restSec)
+                if (rounds[i] == null && v != null && i < p.sets - 1) Timers.startRestIfIdle(context, e.restSec)
                 onChange(entry.copy(reps = rounds.with(i, v)))
             },
             onLong = null,
         )
-        if (e.timed) TimeField(e.id, entry, onChange)
+        if (e.timed) {
+            StopwatchRow(day, e.id)
+            TimeField(e.id, entry, onChange)
+        }
         Notes(p)
         LastTime(state, e.id)
     }
 }
 
 @Composable
+private fun StopwatchRow(day: Int, id: String) {
+    val sw by Timers.stopwatch.collectAsState()
+    val mine = sw?.let { it.day == day && it.exerciseId == id } == true
+    var now by remember { mutableLongStateOf(Timers.now()) }
+    LaunchedEffect(mine) {
+        while (mine) {
+            now = Timers.now()
+            delay(250)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val running = sw
+        if (mine && running != null) {
+            Text(
+                text = Engine.mmss(((now - running.startedAt) / 1000).toInt().coerceAtLeast(0)),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Button(onClick = { Timers.stopStopwatch() }) { Text("Stop") }
+        } else {
+            OutlinedButton(onClick = { Timers.startStopwatch(day, id) }) { Text("Start stopwatch") }
+        }
+    }
+}
+
+@Composable
 private fun TimeField(id: String, entry: Entry, onChange: (Entry) -> Unit) {
     var text by remember(id) { mutableStateOf(entry.timeSec?.let { Engine.mmss(it) } ?: "") }
+    // The stopwatch fills the time in; show it unless it's what's already typed.
+    LaunchedEffect(entry.timeSec) {
+        if (Engine.parseTime(text) != entry.timeSec) text = entry.timeSec?.let { Engine.mmss(it) } ?: ""
+    }
     OutlinedTextField(
         value = text,
         onValueChange = { v ->
@@ -485,16 +564,28 @@ private fun TimeField(id: String, entry: Entry, onChange: (Entry) -> Unit) {
 }
 
 @Composable
-private fun CheckCard(p: Prescription, entry: Entry, onChange: (Entry) -> Unit) {
+private fun CheckCard(p: Prescription, day: Int, entry: Entry, onChange: (Entry) -> Unit) {
+    val e = p.exercise
     val done = entry.reps.firstOrNull() != null
     val flip = { onChange(entry.copy(reps = listOf(if (done) null else 1))) }
+    val context = LocalContext.current
+    val running by Timers.running.collectAsState()
     ElevatedCard(onClick = flip, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(checked = done, onCheckedChange = { flip() })
-            Text(text = p.exercise.name, style = MaterialTheme.typography.bodyLarge)
+            Text(text = e.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            if (e.timerSec > 0 && !done) {
+                if (running?.spec?.exerciseId == e.id) {
+                    TextButton(onClick = { Timers.stop(context) }) { Text("Stop") }
+                } else {
+                    TextButton(onClick = { Timers.start(context, TimerPlans.step(e, day)) }) {
+                        Text("Start ${Engine.mmss(e.timerSec)}")
+                    }
+                }
+            }
         }
     }
 }

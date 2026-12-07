@@ -70,6 +70,15 @@ data class Exercise(
     val timed: Boolean = false,
     /** Done instead of this exercise while that lift is in the ramp-in. */
     val rampSwap: Exercise? = null,
+    /** A timed hold done on each side (side plank). */
+    val perSide: Boolean = false,
+    /** Interval rounds: seconds of work, then seconds easy, with their names. */
+    val workSec: Int = 0,
+    val easySec: Int = 0,
+    val workLabel: String = "",
+    val easyLabel: String = "",
+    /** A countdown for a warm-up or cool-down step. */
+    val timerSec: Int = 0,
 )
 
 data class Day(
@@ -142,6 +151,10 @@ data class GymState(
     val latestRelease: UpdateInfo? = null,
     /** When the app last asked GitHub, in milliseconds since 1970. */
     val lastUpdateCheck: Long = 0,
+    /** Seconds per hold for timed exercises, by exercise id. */
+    val holds: Map<String, Int> = emptyMap(),
+    /** The user said "Not now" to timer alerts. */
+    val timerPromptDismissed: Boolean = false,
 ) {
     fun lift(l: Lift): LiftState = lifts[l] ?: Engine.startState(l)
 
@@ -164,4 +177,6 @@ data class Prescription(
     val deload: Boolean,
     val swapped: Boolean,
     val easyNote: String?,
+    /** Seconds per hold, for timed exercises. */
+    val holdSec: Int? = null,
 )

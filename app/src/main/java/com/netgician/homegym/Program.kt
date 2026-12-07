@@ -85,10 +85,13 @@ object Program {
             listOf(
                 Exercise(
                     id = "d3-warmup", tag = "", name = "Warm-up, 5 min: easy walk building to a light jog", kind = Kind.CHECK,
+                    timerSec = 300,
                 ),
                 Exercise(
                     id = "intervals", tag = "", name = "Intervals, 16 min", kind = Kind.ROUNDS, sets = 8,
-                    note = "Each round: 1 min fast run, 1 min easy walk. Start the clock once the belt reaches speed. " +
+                    workSec = 60, easySec = 60, workLabel = "Fast run", easyLabel = "Easy walk",
+                    note = "Each round: 1 min fast run, 1 min easy walk. Start the timer once the belt reaches speed; " +
+                        "it buzzes at every switch and ticks off each round. " +
                         "To skip the speed changes, do the hard minute off the treadmill as 50 lb KB swings.",
                     easyNote = "Easy jog instead of hard runs this week.",
                 ),
@@ -103,6 +106,7 @@ object Program {
                 ),
                 Exercise(
                     id = "d3-cooldown", tag = "", name = "Cool-down, 1–2 min: slow walk", kind = Kind.CHECK,
+                    timerSec = 120,
                 ),
             ),
         ),
@@ -132,8 +136,8 @@ object Program {
                 ),
                 Exercise(
                     id = "side-plank", tag = "3c", name = "Side plank", kind = Kind.TIMED,
-                    sets = 3, repLo = 30, repHi = 45, unit = "s per side", restSec = 75,
-                    note = "Rest after the set.",
+                    sets = 3, repLo = 30, repHi = 45, unit = "s per side", restSec = 75, perSide = true,
+                    note = "Use Start to time each set: it counts both sides, ticks the set off, then starts your rest.",
                 ),
             ),
         ),
@@ -178,6 +182,7 @@ object Program {
             listOf(
                 Exercise(
                     id = "d6-warmup", tag = "", name = "Warm-up, 3 min: brisk walk, then 10 KB halos", kind = Kind.CHECK,
+                    timerSec = 180,
                 ),
                 Exercise(
                     id = "circuit", tag = "", name = "Circuit", kind = Kind.ROUNDS, sets = 5, restSec = 90, timed = true,
@@ -188,11 +193,12 @@ object Program {
                         "Double KB bent-over row, 25 lb pair: 10",
                         "Push-up: 12–15",
                     ),
-                    note = "90 s rest between rounds. Time all 5 rounds and try to beat it next week.",
+                    note = "90 s rest between rounds. Start the stopwatch with round 1 and stop it after round 5; try to beat the time next week.",
                     easyNote = "Still sore? Take a 20-minute walk instead.",
                 ),
                 Exercise(
                     id = "d6-cooldown", tag = "", name = "Cool-down, 5–10 min: easy treadmill walk at a pace you can talk at", kind = Kind.CHECK,
+                    timerSec = 300,
                 ),
             ),
         ),
