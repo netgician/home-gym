@@ -80,6 +80,13 @@ class TimerPlansTest {
     }
 
     @Test
+    fun testTimerRunsTenSeconds() {
+        val adv = TimerPlans.advance(TimerPlans.start(TimerPlans.test(), now = 0), now = 10_000)
+        assertNull(adv.running)
+        assertEquals("Test timer: done", TimerPlans.alertText(adv.ended.single()).first)
+    }
+
+    @Test
     fun nextSkipsAheadWithoutWaiting() {
         val spec = TimerPlans.hold(ex("side-plank"), day = 4, setIndex = 0, holdSec = 30)
         val rt = TimerPlans.start(spec, now = 0)

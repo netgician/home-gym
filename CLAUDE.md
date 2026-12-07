@@ -19,7 +19,7 @@ Native Android app (Kotlin, Compose) for Adrian's 6-day home gym plan. He instal
 ## Timers
 
 - `TimerPlans.kt` (plain Kotlin, tested) says what each timer does: rest, holds per side, intervals, warm-up countdowns. `Timers.kt` runs one countdown at a time plus the circuit stopwatch.
-- An exact alarm (`TimerReceiver`) wakes the app at the end of every phase so timers buzz with the phone locked; the open screen also calls `Timers.catchUp`. `catchUp` only acts on phases that are over, so the two never double up. Keep all phase changes going through it.
+- An alarm-clock alarm (`setAlarmClock`, which Android never delays) wakes `TimerReceiver` at the end of every phase so timers work with the screen off (his Pixel turns the screen off whenever he looks away). The buzz is a direct vibration marked as an alarm, not the notification's, so background limits and notification cooldown don't mute it. The open screen also calls `Timers.catchUp`. `catchUp` only acts on phases that are over, so the two never double up. Keep all phase changes going through it.
 
 ## Rules and tests
 

@@ -28,7 +28,7 @@ The repo has to be **public** for the app to see new releases (GitHub only shows
 
 - **Today** shows the next workout in order (Day 1 to 6, then around again). Tap a number to pick a different day.
 - Tap a set circle when you finish a set: it fills in the target reps. Tap again to take a rep off, or press and hold to type the reps. Logging a set starts the rest timer.
-- Timed exercises have their own timers: side plank holds (both sides, then rest), Day 3's intervals, warm-up and cool-down countdowns, and a stopwatch for the circuit. Timers buzz with the phone locked and show the time left on the lock screen (allow notifications when the app asks).
+- Timed exercises have their own timers: side plank holds (both sides, then rest), Day 3's intervals, warm-up and cool-down countdowns, and a stopwatch for the circuit. Timers buzz with the screen off, like an alarm, and with notifications allowed they show the time left on the lock screen. **Guide > Check the timer alerts** runs a 10-second test.
 - On squat, bench, deadlift and press during the first weeks, pick how the bar moved (Easy, Solid, Hard). That sets next session's jump, or moves the lift to the regular plan.
 - Tap **Finish workout**. The app shows next time's weights.
 - **Lifts** shows and adjusts every weight, moves a lift between easing-in and the regular plan, and turns on a deload week.

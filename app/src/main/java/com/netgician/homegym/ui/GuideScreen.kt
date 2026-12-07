@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import com.netgician.homegym.GymState
 import com.netgician.homegym.Program
 import com.netgician.homegym.Store
+import com.netgician.homegym.TimerPlans
+import com.netgician.homegym.Timers
 
 private class GuideSection(val title: String, val lines: List<String>)
 
@@ -42,7 +46,7 @@ private val sections = listOf(
             "Tap a set circle when you finish the set: it fills in the target reps. Tap again to take a rep off. Press and hold to type the reps.",
             "Logging a set starts the rest timer. Tap Rest on any card to start it yourself, +30 s to add time, or Skip.",
             "Timed exercises have their own timers: Start on the side plank times both sides, ticks off the set and starts your rest; Day 3's intervals buzz at every switch and tick off each round; warm-ups and cool-downs count down; and the circuit has a stopwatch for your total time.",
-            "Timers keep going with the phone locked: they buzz when it's time, and the time left shows on the lock screen. That needs notifications turned on for Home Gym.",
+            "Timers keep going with the screen off: the phone buzzes when it's time, the same way an alarm does. With notifications on, the time left also shows on the lock screen, and the alarm icon shows in the status bar while a timer runs.",
             "Cards show what to load. Use − and + if you load something else; the app goes by what you log.",
             "Tap Finish workout when you're done. The app works out next time's weights and shows them.",
             "Weights are in pounds on a 45 lb bar. The screen stays on while the Today tab is open.",
@@ -96,6 +100,21 @@ fun GuideScreen(state: GymState) {
                 SectionHeader(section.title)
                 section.lines.forEach { line ->
                     Text("• $line", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        item {
+            val context = LocalContext.current
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionHeader("Check the timer alerts")
+                Text(
+                    "Tap the button, lock your phone, and put it in your pocket. In 10 seconds it should buzz " +
+                        "and show \"Test timer: done\" on the lock screen. If it doesn't, make sure notifications " +
+                        "are on for Home Gym and its battery setting isn't Restricted.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = { Timers.start(context, TimerPlans.test()) }) {
+                    Text("Try a 10-second timer")
                 }
             }
         }

@@ -65,6 +65,9 @@ object TimerPlans {
     fun step(e: Exercise, day: Int): TimerSpec =
         TimerSpec(TimerKind.STEP, e.name.substringBefore(","), listOf(TimerStep("Time left", e.timerSec, marks = 0)), day, e.id)
 
+    /** A short timer for checking that alerts come through with the phone locked. */
+    fun test(): TimerSpec = TimerSpec(TimerKind.STEP, "Test timer", listOf(TimerStep("Lock your phone now", 10)))
+
     fun start(spec: TimerSpec, now: Long) = RunningTimer(spec, 0, now + spec.phases[0].seconds * 1000L)
 
     /**

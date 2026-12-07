@@ -61,10 +61,10 @@ fun TimerAlertsCard(state: GymState) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Let timers buzz with your phone locked", style = MaterialTheme.typography.titleSmall)
+            Text("Show timers on your lock screen", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Home Gym shows a notification when rest is up or it's time to switch sides, " +
-                    "and the time left on your lock screen.",
+                "Timers buzz with the screen off either way. With notifications on, you also see the " +
+                    "time left on the lock screen and what's next when it buzzes.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

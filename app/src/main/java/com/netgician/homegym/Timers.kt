@@ -138,14 +138,20 @@ object Timers {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /**
+     * An alarm-clock alarm, the kind the Clock app uses: Android fires it on time with the
+     * screen off, the phone idle or the app asleep, and never batches or delays it.
+     * (Android shows the alarm icon in the status bar while a timer runs.)
+     */
     private fun scheduleAlarm(context: Context, at: Long) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = alarmIntent(context)
+        val wallClock = System.currentTimeMillis() + (at - SystemClock.elapsedRealtime())
         try {
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-                am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(wallClock, TimerAlerts.openApp(context)), pi)
             } else {
-                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
+                am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
             }
         } catch (e: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
@@ -235,7 +241,9 @@ class TimerReceiver : BroadcastReceiver() {
 
 /** The countdown on the lock screen, and the buzz when a phase ends. */
 object TimerAlerts {
-    private const val ALERTS = "timer_alerts"
+    // A new id: channel sound and vibration can't be changed once a channel exists.
+    private const val OLD_ALERTS = "timer_alerts"
+    private const val ALERTS = "timer_alerts_2"
     private const val RUNNING = "timer_running"
     private const val RUNNING_ID = 41
     private const val ALERT_ID = 42
@@ -244,14 +252,16 @@ object TimerAlerts {
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.deleteNotificationChannel(OLD_ALERTS)
+        // The buzz comes from the app itself (see vibrate), so this channel only shows the
+        // message and plays the notification sound when the ringer is on.
         val alerts = NotificationChannel(ALERTS, "Timer alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Buzzes when rest is up or a timed exercise moves on."
-            enableVibration(true)
-            vibrationPattern = PATTERN
+            description = "Shows when rest is up or a timed exercise moves on."
+            enableVibration(false)
             setSound(
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )
@@ -272,7 +282,7 @@ object TimerAlerts {
         return permissionGranted(context) && nm.areNotificationsEnabled()
     }
 
-    private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+    fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         context, 0,
         Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -305,6 +315,10 @@ object TimerAlerts {
 
     fun alert(context: Context, ended: Ended, final: Boolean) {
         val (title, text) = TimerPlans.alertText(ended)
+        // Always buzz directly, marked as an alarm: Android lets alarm vibrations through with
+        // the screen off and the app in the background, and doesn't soften them the way it
+        // can quiet a run of notifications from one app.
+        vibrate(context, if (final) PATTERN else SHORT_PATTERN)
         if (canPost(context)) {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.cancel(ALERT_ID)
@@ -320,8 +334,6 @@ object TimerAlerts {
                 .setContentIntent(openApp(context))
                 .build()
             notify(context, ALERT_ID, n)
-        } else {
-            vibrate(context, if (final) PATTERN else SHORT_PATTERN)
         }
     }
 
@@ -333,7 +345,6 @@ object TimerAlerts {
         }
     }
 
-    /** Without notifications: buzz directly, marked as an alarm so Android lets it through. */
     private fun vibrate(context: Context, pattern: LongArray) {
         val effect = VibrationEffect.createWaveform(pattern, -1)
         if (Build.VERSION.SDK_INT >= 33) {
